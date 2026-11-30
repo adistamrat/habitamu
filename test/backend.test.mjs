@@ -13,6 +13,8 @@ const { sign, verify } = await import('../netlify/lib/auth.mjs');
 const { runPurge } = await import('../netlify/lib/purge.mjs');
 const appointments = (await import('../netlify/functions/appointments.mjs')).default;
 const contact = (await import('../netlify/functions/contact.mjs')).default;
+const session = (await import('../netlify/functions/admin-session.mjs')).default;
+const adminReq = (await import('../netlify/functions/admin-requests.mjs')).default;
 
 beforeEach(() => { resetMemoryStore(); for (const k of ['TELEGRAM_BOT_TOKEN','TELEGRAM_CHAT_ID','RESEND_API_KEY','NOTIFY_EMAIL_TO','NOTIFY_DETAIL']) delete process.env[k]; process.env.STORE_BACKEND = 'memory'; });
 
@@ -137,6 +139,51 @@ test('Telegram and email alerts are sent when configured; a failing alert never 
   const res = await handleSubmission(req('/x', { body: goodAppt() }), ctx(), { scope: 'appointment', prefix: 'A', type: 'appointment', validate: validateAppointment, thanksPage: '/t', errorPage: '/e', build: (v) => ({ patient: { name: v.patientName, phone: v.patientPhone, email: '' }, request: v }) }, { fetchImpl: failing });
   assert.equal(res.status, 200);
   const [saved] = await stored(); assert.deepEqual(saved.notified, { telegram: 'failed', email: 'failed' });
+});
+
+/* ------------------------------------------------------------ admin */
+const H = { 'x-requested-with': 'drh-admin' };
+const login = async (pw = 'correct-horse-battery', ip = '1.1.1.1') => session(req('/api/admin/session', { body: { password: pw }, headers: H }), ctx(ip));
+const cookieOf = (res) => (res.headers.get('set-cookie') || '').split(';')[0];
+const adm = (method, url, { body, cookie, params, headers } = {}) => adminReq(req(url, { method, body, headers: { ...H, ...(cookie ? { cookie } : {}), ...headers } }), ctx('1.1.1.1', params));
+
+test('admin is disabled until a password and secret are configured', async () => {
+  const keep = process.env.SESSION_SECRET; process.env.SESSION_SECRET = 'short';
+  assert.equal((await login()).status, 503); assert.equal((await adm('GET', '/api/admin/requests')).status, 503);
+  process.env.SESSION_SECRET = keep;
+});
+test('login: wrong password 401, locked after 5 failures, right password sets a secure cookie', async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await login('nope', '2.2.2.2')).status, 401);
+  assert.equal((await login('correct-horse-battery', '2.2.2.2')).status, 429);
+  const ok = await login(); assert.equal(ok.status, 200);
+  const c = ok.headers.get('set-cookie'); assert.ok(/HttpOnly/.test(c) && /SameSite=Strict/.test(c) && /Path=\/api\/admin/.test(c));
+});
+test('login needs the custom header (CSRF guard)', async () => {
+  const res = await session(req('/api/admin/session', { body: { password: 'correct-horse-battery' } }), ctx());
+  assert.equal(res.status, 403);
+});
+test('admin lists, filters, updates status, adds notes, and deletes', async () => {
+  await post(appointments, goodAppt()); await post(contact, goodMsg());
+  const cookie = cookieOf(await login());
+  assert.equal((await adm('GET', '/api/admin/requests')).status, 401);
+  const list = await (await adm('GET', '/api/admin/requests', { cookie })).json();
+  assert.equal(list.items.length, 2); assert.equal(list.counts.new, 2); assert.ok(!('visitor' in list.items[0]));
+  const onlyA = await (await adm('GET', '/api/admin/requests?type=appointment', { cookie })).json(); assert.equal(onlyA.items.length, 1);
+  const id = onlyA.items[0].id;
+  const up = await adm('PATCH', '/api/admin/requests/' + id, { cookie, params: { id }, body: { status: 'confirmed', note: 'Called, 10:00 on Tuesday' } });
+  const j = await up.json(); assert.equal(j.item.status, 'confirmed'); assert.equal(j.item.notes[0].text, 'Called, 10:00 on Tuesday'); assert.equal(j.item.history.at(-1).status, 'confirmed');
+  assert.equal((await adm('PATCH', '/api/admin/requests/' + id, { cookie, params: { id }, body: { status: 'weird' } })).status, 400);
+  assert.equal((await adm('PATCH', '/api/admin/requests/bad', { cookie, params: { id: 'bad' }, body: { status: 'new' } })).status, 400);
+  assert.equal((await adm('PATCH', '/api/admin/requests/' + id, { cookie, params: { id }, body: { status: 'new' }, headers: { 'x-requested-with': '' } })).status, 403);
+  assert.equal((await adm('DELETE', '/api/admin/requests/' + id, { cookie, params: { id } })).status, 200);
+  assert.equal((await (await adm('GET', '/api/admin/requests', { cookie })).json()).items.length, 1);
+});
+test('tampered or expired session cookies are rejected', async () => {
+  const cookie = cookieOf(await login());
+  assert.equal((await adm('GET', '/api/admin/requests', { cookie: cookie.slice(0, -2) + 'xx' })).status, 401);
+  const expired = 'drh_admin=' + sign({ sub: 'staff', exp: Math.floor(Date.now() / 1000) - 5 }, process.env.SESSION_SECRET);
+  assert.equal((await adm('GET', '/api/admin/requests', { cookie: expired })).status, 401);
+  assert.equal(verify(sign({ exp: Date.now() / 1000 + 60 }, 'a'.repeat(40)), 'b'.repeat(40)), null);
 });
 
 /* ------------------------------------------------------------ retention */

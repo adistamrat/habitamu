@@ -64,15 +64,3 @@ a.insurance-box { color: #0369A1; font-weight: 600; }
 .consent-block { margin-top: 6px; }
 .request-ref { display: inline-block; padding: 4px 12px; background: #E4ECF5; border-radius: 8px; font-weight: 700; letter-spacing: 1px; color: #12345A; }
 .notice-draft { background: #FFFAEB; border: 1px solid #F5D690; border-left: 4px solid #E8A317; padding: 12px 16px; border-radius: 8px; font-size: 14px; }
-
-/* ---- booking calendar slots + SMS block ---- */
-.slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 6px 0; }
-.slot-btn { padding: 10px 6px; border: 1.5px solid #CBD5E1; border-radius: 10px; background: #fff; font: 600 14px/1 inherit; color: #12345A; cursor: pointer; }
-.slot-btn:hover { border-color: #0284c7; }
-.slot-btn.on { background: #0284c7; border-color: #0284c7; color: #fff; }
-.slot-msg { font-size: 13px; color: #64748B; margin: 6px 0 0; }
-.sms-block { margin-top: 10px; padding-top: 14px; border-top: 1px dashed #CBD5E1; }
-.sms-block select { margin-top: 6px; }
-
-/* The HTML "hidden" attribute must win over component display rules (used by the booking calendar). */
-[hidden] { display: none !important; }
