@@ -1,7 +1,7 @@
 /* =====================================================================
    English <-> Amharic page translator (works offline, no external service).
    - Needs i18n-am.js (the dictionary) loaded first.
-   - Adds a language button in the top-left corner of every page.
+   - Adds a language button in the main menu, right after "Contact".
    - Remembers the visitor's choice on every page (localStorage "clinic-lang").
    - Also translates text that other scripts add later (messages, slot times...).
    To change a translation, edit i18n-am.js. The key is the exact English text.
@@ -160,13 +160,13 @@
     function injectBaseStyles() {
         var s = document.createElement('style');
         s.textContent =
-            '#langBar{display:flex;align-items:center;justify-content:flex-start;width:100%;box-sizing:border-box;' +
-            'padding:6px 12px;background:#0f172a;position:relative;z-index:1200;}' +
-            '#langToggle{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 14px;border:1px solid rgba(255,255,255,.55);' +
-            'border-radius:999px;background:transparent;color:#fff;font:600 14px/1.2 Poppins,"Noto Sans Ethiopic",Nyala,sans-serif;cursor:pointer;}' +
-            '#langToggle:hover{background:#fff;color:#0f172a;}' +
+            '.nav-links li.lang-li{display:flex;align-items:center;list-style:none;}' +
+            '#langToggle{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 14px;border:1.5px solid #0284c7;' +
+            'border-radius:999px;background:#fff;color:#0369a1;font:600 14px/1.2 Poppins,"Noto Sans Ethiopic",Nyala,sans-serif;cursor:pointer;white-space:nowrap;}' +
+            '#langToggle:hover{background:#0284c7;color:#fff;}' +
             '#langToggle:focus-visible{outline:3px solid #38bdf8;outline-offset:2px;}' +
             '#langToggle svg{width:16px;height:16px;flex:none;}' +
+            '#langToggle.lang-floating{position:fixed;top:8px;left:8px;z-index:1300;box-shadow:0 2px 8px rgba(0,0,0,.15);}' +
             'html[lang="am"] :is(body,h1,h2,h3,h4,h5,h6,p,a,li,span,div,label,button,input,select,textarea,summary,strong,small,em,b,td,th,option):not([class*="fa-"]){' +
             'font-family:"Noto Sans Ethiopic","Poppins",Nyala,"Abyssinica SIL",sans-serif;}' +
             'html[lang="am"] *{letter-spacing:normal !important;text-transform:none !important;}' +
@@ -179,15 +179,22 @@
         '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
 
     function buildButton() {
-        var bar = document.createElement('div');
-        bar.id = 'langBar';
-        bar.setAttribute('data-no-translate', '');
         btn = document.createElement('button');
         btn.id = 'langToggle';
         btn.type = 'button';
+        btn.setAttribute('data-no-translate', '');
         btn.addEventListener('click', function () { setLang(lang === 'am' ? 'en' : 'am'); });
-        bar.appendChild(btn);
-        document.body.insertBefore(bar, document.body.firstChild);
+        var list = document.querySelector('.nav-links');
+        if (list) {                                   // same line as Home / Services / ... / Contact
+            var li = document.createElement('li');
+            li.className = 'lang-li';
+            li.setAttribute('data-no-translate', '');
+            li.appendChild(btn);
+            list.appendChild(li);
+        } else {                                      // page without a menu: small corner button
+            btn.className = 'lang-floating';
+            document.body.appendChild(btn);
+        }
         paintButton();
     }
 
